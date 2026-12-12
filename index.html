@@ -11,24 +11,31 @@ button{cursor:pointer}button.on{background:var(--acc);border-color:var(--acc);co
 .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
 .box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:6px 0}
 progress{width:100%;accent-color:var(--acc)}.mute{color:var(--mute);font-size:13px}
-.row{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center}.row.done{background:var(--ok)}
-.ctl{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px}
 .num{width:78px}.who{width:110px}
 .cls{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px}.cls label{display:flex;justify-content:space-between;align-items:center;gap:8px}
 [hidden]{display:none!important}
-@media(max-width:560px){.row{grid-template-columns:1fr}.ctl{justify-content:flex-start}}
+header{position:sticky;top:0;z-index:1;background:var(--bg);padding:6px 0;border-bottom:1px solid var(--line)}
+header .bar{margin:4px 0}header h1{font-size:18px}progress{height:8px;display:block}
+#tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}#tabs button{padding:6px 2px;font-size:14px}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:0 10px;margin-top:6px}
+#list h2{grid-column:1/-1;margin:10px 0 2px}
+.item{border-bottom:1px solid var(--line);padding:4px 6px;align-self:start}.item.done{background:var(--ok)}
+.line{display:flex;gap:6px;align-items:center}.name{flex:1;min-width:0;text-align:left;background:none;border:0;padding:4px 0}
+.tag{font-size:12px;color:var(--acc);margin-left:6px}.item .num{width:68px;text-align:right}.need{min-width:46px;color:var(--mute)}
+.more{padding:4px 0 6px}.item:not(.open) .more{display:none}
+@media(max-width:400px){#list{grid-template-columns:1fr}}
 </style></head><body><main>
 <h1>FF14 潛水艇材料追蹤</h1>
 <div id="status" class="mute"></div>
-<details class="box" id="setup"><summary>多人共用設定</summary>
-<p class="mute">貼上你的 Firebase Realtime Database 網址，按「建立共用清單」，再把新網址傳給隊友。拿到連結的人都能修改。</p>
-<div class="bar"><input id="dburl" style="flex:1;min-width:220px" placeholder="https://xxxx.firebasedatabase.app"><button id="mk">建立共用清單</button></div></details>
+<details class="box" id="setup"><summary>分享與設定</summary>
 <div class="bar"><input id="me" placeholder="我的角色名稱"><button id="copy">複製分享連結</button></div>
-<div class="box"><div id="sum"></div><progress id="pg" max="1" value="0"></progress></div>
-<div class="bar"><button id="t1" class="on">素材進度</button><button id="t2">製作清單</button></div>
-<section id="mats">
-<div class="bar"><input id="q" placeholder="搜尋素材"><label><input type="checkbox" id="hide"> 隱藏已完成</label></div>
-<div id="list"></div><p id="empty" class="mute">目前沒有符合的素材。到「製作清單」填要做的部件數量。</p></section>
+<p class="mute">多人共用：貼上 Firebase Realtime Database 網址，按「建立共用清單」，再把新網址傳給隊友。拿到連結的人都能修改。</p>
+<div class="bar"><input id="dburl" style="flex:1;min-width:220px" placeholder="https://xxxx.firebasedatabase.app"><button id="mk">建立共用清單</button></div></details>
+<header><div id="sum" class="mute"></div><progress id="pg" max="1" value="0"></progress>
+<div class="bar" id="tabs"></div>
+<div class="bar" id="filter"><input id="q" style="flex:1;min-width:0" placeholder="搜尋全部素材"><label><input type="checkbox" id="hide"> 隱藏已完成</label></div></header>
+<section id="mats"><div id="list"></div><p id="empty" class="mute"></p></section>
 <section id="parts" hidden></section>
 </main>
 <script>
@@ -81,17 +88,19 @@ const all=ids.flatMap(entries);
 [0,1,2].forEach(k=>{
   const h=el('h2',null,KIND[k]);$('list').append(h);
   all.filter(e=>e.sec===k).forEach(e=>{
-    const i=e.id,key=e.key,it=D.items[i],box=el('div','box row'),info=el('div'),ctl=el('div','ctl');
-    const stat=el('div','mute');info.append(el('strong',null,it.n),stat);
-    const from=el('div','mute');info.append(from);
-    if(it.r)info.append(el('div','mute','配方：'+it.r.map(([g,a])=>D.items[g].n+'×'+a).join('、')+(it.y>1?`（一次 ${it.y} 個）`:'')));
-    const have=el('input','num');have.type='number';have.min=0;have.inputMode='numeric';have.setAttribute('aria-label',it.n+' 已蒐集');
+    const i=e.id,key=e.key,it=D.items[i],box=el('div','item'),line=el('div','line'),more=el('div','more'),ctl=el('div','ctl');
+    const name=el('button','name',it.n),tag=el('span','tag');name.append(tag);name.setAttribute('aria-expanded','false');
+    name.onclick=()=>name.setAttribute('aria-expanded',box.classList.toggle('open'));
+    const stat=el('div','mute'),from=el('div','mute');more.append(stat,from);
+    if(it.r)more.append(el('div','mute','配方：'+it.r.map(([g,a])=>D.items[g].n+'×'+a).join('、')+(it.y>1?`（一次 ${it.y} 個）`:'')));
+    const have=el('input','num');have.type='number';have.min=0;have.inputMode='numeric';have.placeholder='0';have.setAttribute('aria-label',it.n+' 已蒐集');
     have.onchange=()=>write('have',key,num(have.value));
-    const full=el('button',null,'完成');full.onclick=()=>write('have',key,needOf(calc(),e));
+    const need=el('span','need');
+    const full=el('button',null,'✓');full.title='全部蒐集完成';full.setAttribute('aria-label',it.n+' 完成');full.onclick=()=>write('have',key,needOf(calc(),e));
     const who=el('input','who');who.placeholder='負責人';who.maxLength=30;who.onchange=()=>write('who',key,who.value.trim());
-    const take=el('button',null,'認領');take.onclick=()=>{const m=$('me').value.trim();if(m)write('who',key,m);else $('me').focus()};
-    ctl.append(el('span','mute','已蒐集'),have,full,who,take);box.append(info,ctl);$('list').append(box);
-    rows[key]={box,stat,from,have,who,head:h,e};
+    const take=el('button',null,'我來');take.onclick=()=>{const m=$('me').value.trim();if(m)write('who',key,m);else{$('setup').open=true;$('me').focus()}};
+    line.append(name,have,need,full);ctl.append(who,take);more.append(ctl);box.append(line,more);$('list').append(box);
+    rows[key]={box,stat,from,have,who,head:h,e,need,tag};
   });
 });
 
@@ -108,28 +117,36 @@ D.parts.forEach(p=>{
 const set=(e,v)=>{if(document.activeElement!==e)e.value=v};
 function render(){
   const c=calc(),q=$('q').value.trim(),hide=$('hide').checked;
-  let total=0,done=0,shown=0;const heads=new Map();
+  let total=0,done=0,shown=0;const left3=[0,0,0];const heads=new Map();
   for(const key in rows){
     const r=rows[key],i=r.e.id,n=needOf(c,r.e),h=num(S.have[key]),left=Math.max(0,n-h),ok=n>0&&!left;
     set(r.have,h||'');set(r.who,String(S.who[key]||''));
     r.stat.textContent=`需要 ${n}，還缺 ${left}${ok?' ✅':''}`;
+    r.need.textContent='/ '+n;r.tag.textContent=String(S.who[key]||'');
     r.box.classList.toggle('done',ok);
     const uses=r.e.sec===0
       ?D.parts.flatMap(p=>{const q=num(S.qty['p'+p.id]),m=p.mats.find(x=>String(x[0])===i);return q&&m?[p.name+' '+m[1]*q]:[]})
       :par[i].flatMap(([p])=>c.work[p]||c.craft[p]?['做'+D.items[p].n]:[]);
     r.from.textContent=(r.e.sec===0?'部件：':'用途：')+uses.join('、');
-    const vis=n>0&&!(hide&&ok)&&D.items[i].n.includes(q);
+    const vis=n>0&&!(hide&&ok)&&(q?D.items[i].n.includes(q):r.e.sec===view);
+    if(n>0&&!ok)left3[r.e.sec]++;
     r.box.hidden=!vis;heads.set(r.head,heads.get(r.head)||vis);shown+=vis;
     if(r.e.sec===0&&n>0){total++;done+=ok}
   }
-  heads.forEach((v,h)=>h.hidden=!v);
+  heads.forEach((v,h)=>h.hidden=!v||!q);
   $('empty').hidden=!!shown;
+  const any=D.parts.some(p=>num(S.qty['p'+p.id]));
+  $('empty').textContent=!any?'到「製作清單」填要做的部件數量。':q?'找不到符合的素材。':'這一類都完成了 ✅';
+  TABS.forEach((t,k)=>tabs[k].textContent=t+(k<3&&left3[k]?` ${left3[k]}`:''));
   D.parts.forEach(p=>set(qin[p.id],num(S.qty['p'+p.id])||''));
   $('sum').textContent=`工房繳交素材完成 ${done} / ${total}`;$('pg').value=total?done/total:0;
 }
 
-function tab(a){$('mats').hidden=!a;$('parts').hidden=a;$('t1').classList.toggle('on',a);$('t2').classList.toggle('on',!a)}
-$('t1').onclick=()=>tab(true);$('t2').onclick=()=>tab(false);
+let view=0;const TABS=['工房','中間','原料','清單'];
+const tabs=TABS.map((t,k)=>{const x=el('button',null,t);x.onclick=()=>tab(k);$('tabs').append(x);return x});
+function tab(k){view=k;$('mats').hidden=k===3;$('filter').hidden=k===3;$('parts').hidden=k!==3;$('q').value='';
+  tabs.forEach((x,i)=>x.classList.toggle('on',i===k));render();window.scrollTo(0,0)}
+tabs[0].classList.add('on');
 $('q').oninput=$('hide').onchange=render;
 $('me').value=store.get('sub-me')||'';$('me').onchange=()=>store.set('sub-me',$('me').value.trim());
 $('copy').onclick=()=>navigator.clipboard.writeText(location.href).then(()=>$('copy').textContent='已複製').catch(()=>prompt('複製這個網址',location.href));
