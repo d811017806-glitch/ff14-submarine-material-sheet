@@ -46,15 +46,26 @@ if(!shared){try{Object.assign(S,JSON.parse(store.get('sub-local'))||{})}catch(e)
 const ids=Object.keys(D.items),par={};ids.forEach(i=>par[i]=[]);
 ids.forEach(i=>(D.items[i].r||[]).forEach(([g,a])=>par[g].push([i,a])));
 const direct=new Set(D.parts.flatMap(p=>p.mats.map(m=>String(m[0]))));
-const kind=i=>direct.has(i)?0:D.items[i].r?1:2;
-const KIND=['工房素材','中間素材','原料'];
+const KIND=['工房繳交素材','製作用中間素材','原料'];
 const num=v=>Math.max(0,Math.floor(Number(v))||0);
 function calc(){
-  const base={},memo={};
-  D.parts.forEach(p=>{const n=num(S.qty['p'+p.id]);if(n)p.mats.forEach(([i,a])=>base[i]=(base[i]||0)+a*n)});
-  const need=i=>{if(!(i in memo))memo[i]=(base[i]||0)+par[i].reduce((s,[p,a])=>s+Math.ceil(Math.max(0,need(p)-num(S.have['i'+p]))/(D.items[p].y||1))*a,0);return memo[i]};
-  ids.forEach(need);return memo;
+  const work={},craft={},short={};
+  D.parts.forEach(p=>{const n=num(S.qty['p'+p.id]);if(n)p.mats.forEach(([i,a])=>work[i]=(work[i]||0)+a*n)});
+  // 還缺幾個要做：工房繳交與製作用分開扣庫存
+  const lack=i=>{if(!(i in short)){
+    craft[i]=par[i].reduce((t,[p,a])=>t+Math.ceil(lack(p)/(D.items[p].y||1))*a,0);
+    short[i]=entries(i).reduce((t,e)=>t+Math.max(0,((e.sec?craft:work)[i]||0)-num(S.have[e.key])),0)}
+    return short[i]};
+  ids.forEach(lack);return {work,craft};
 }
+// 同一素材若要繳給工房、又是其他素材的原料，分成兩列
+function entries(i){
+  const list=[];
+  if(direct.has(i))list.push({key:'i'+i,id:i,sec:0});
+  if(!direct.has(i)||par[i].length)list.push({key:(direct.has(i)?'c':'i')+i,id:i,sec:D.items[i].r?1:2});
+  return list;
+}
+const needOf=(c,e)=>(e.sec?c.craft:c.work)[e.id]||0;
 
 function write(group,key,val){
   if(val)S[group][key]=val;else delete S[group][key];
@@ -66,20 +77,21 @@ function write(group,key,val){
 }
 
 const rows={};
-ids.sort((a,b)=>kind(a)-kind(b)||a-b);
+const all=ids.flatMap(entries);
 [0,1,2].forEach(k=>{
   const h=el('h2',null,KIND[k]);$('list').append(h);
-  ids.filter(i=>kind(i)===k).forEach(i=>{
-    const it=D.items[i],box=el('div','box row'),info=el('div'),ctl=el('div','ctl');
+  all.filter(e=>e.sec===k).forEach(e=>{
+    const i=e.id,key=e.key,it=D.items[i],box=el('div','box row'),info=el('div'),ctl=el('div','ctl');
     const stat=el('div','mute');info.append(el('strong',null,it.n),stat);
+    const from=el('div','mute');info.append(from);
     if(it.r)info.append(el('div','mute','配方：'+it.r.map(([g,a])=>D.items[g].n+'×'+a).join('、')+(it.y>1?`（一次 ${it.y} 個）`:'')));
     const have=el('input','num');have.type='number';have.min=0;have.inputMode='numeric';have.setAttribute('aria-label',it.n+' 已蒐集');
-    have.onchange=()=>write('have','i'+i,num(have.value));
-    const full=el('button',null,'完成');full.onclick=()=>write('have','i'+i,calc()[i]);
-    const who=el('input','who');who.placeholder='負責人';who.maxLength=30;who.onchange=()=>write('who','i'+i,who.value.trim());
-    const take=el('button',null,'認領');take.onclick=()=>{const m=$('me').value.trim();if(m)write('who','i'+i,m);else $('me').focus()};
+    have.onchange=()=>write('have',key,num(have.value));
+    const full=el('button',null,'完成');full.onclick=()=>write('have',key,needOf(calc(),e));
+    const who=el('input','who');who.placeholder='負責人';who.maxLength=30;who.onchange=()=>write('who',key,who.value.trim());
+    const take=el('button',null,'認領');take.onclick=()=>{const m=$('me').value.trim();if(m)write('who',key,m);else $('me').focus()};
     ctl.append(el('span','mute','已蒐集'),have,full,who,take);box.append(info,ctl);$('list').append(box);
-    rows[i]={box,stat,have,who,head:h,k};
+    rows[key]={box,stat,from,have,who,head:h,e};
   });
 });
 
@@ -95,21 +107,25 @@ D.parts.forEach(p=>{
 
 const set=(e,v)=>{if(document.activeElement!==e)e.value=v};
 function render(){
-  const need=calc(),q=$('q').value.trim(),hide=$('hide').checked;
+  const c=calc(),q=$('q').value.trim(),hide=$('hide').checked;
   let total=0,done=0,shown=0;const heads=new Map();
-  for(const i in rows){
-    const r=rows[i],n=need[i],h=num(S.have['i'+i]),left=Math.max(0,n-h),ok=n>0&&!left;
-    set(r.have,h||'');set(r.who,String(S.who['i'+i]||''));
+  for(const key in rows){
+    const r=rows[key],i=r.e.id,n=needOf(c,r.e),h=num(S.have[key]),left=Math.max(0,n-h),ok=n>0&&!left;
+    set(r.have,h||'');set(r.who,String(S.who[key]||''));
     r.stat.textContent=`需要 ${n}，還缺 ${left}${ok?' ✅':''}`;
     r.box.classList.toggle('done',ok);
+    const uses=r.e.sec===0
+      ?D.parts.flatMap(p=>{const q=num(S.qty['p'+p.id]),m=p.mats.find(x=>String(x[0])===i);return q&&m?[p.name+' '+m[1]*q]:[]})
+      :par[i].flatMap(([p])=>c.work[p]||c.craft[p]?['做'+D.items[p].n]:[]);
+    r.from.textContent=(r.e.sec===0?'部件：':'用途：')+uses.join('、');
     const vis=n>0&&!(hide&&ok)&&D.items[i].n.includes(q);
     r.box.hidden=!vis;heads.set(r.head,heads.get(r.head)||vis);shown+=vis;
-    if(r.k===0&&n>0){total++;done+=ok}
+    if(r.e.sec===0&&n>0){total++;done+=ok}
   }
   heads.forEach((v,h)=>h.hidden=!v);
   $('empty').hidden=!!shown;
   D.parts.forEach(p=>set(qin[p.id],num(S.qty['p'+p.id])||''));
-  $('sum').textContent=`工房素材完成 ${done} / ${total}`;$('pg').value=total?done/total:0;
+  $('sum').textContent=`工房繳交素材完成 ${done} / ${total}`;$('pg').value=total?done/total:0;
 }
 
 function tab(a){$('mats').hidden=!a;$('parts').hidden=a;$('t1').classList.toggle('on',a);$('t2').classList.toggle('on',!a)}
