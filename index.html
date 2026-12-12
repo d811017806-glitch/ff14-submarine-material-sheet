@@ -13,7 +13,6 @@ button{cursor:pointer}button.on{background:var(--acc);border-color:var(--acc);co
 progress{width:100%;accent-color:var(--acc)}.mute{color:var(--mute);font-size:13px}
 .ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px}
 .num{width:78px}.who{width:110px}
-.cls{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px}.cls label{display:flex;justify-content:space-between;align-items:center;gap:8px}
 [hidden]{display:none!important}
 header{position:sticky;top:0;z-index:1;background:var(--bg);padding:6px 0;border-bottom:1px solid var(--line)}
 header .bar{margin:4px 0}header h1{font-size:18px}progress{height:8px;display:block}
@@ -23,15 +22,21 @@ header .bar{margin:4px 0}header h1{font-size:18px}progress{height:8px;display:bl
 .item{border-bottom:1px solid var(--line);padding:4px 6px;align-self:start}.item.done{background:var(--ok)}
 .line{display:flex;gap:6px;align-items:center}.name{flex:1;min-width:0;text-align:left;background:none;border:0;padding:4px 0}
 .tag{font-size:12px;color:var(--acc);margin-left:6px}.item .num{width:68px;text-align:right}.need{min-width:46px;color:var(--mute)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:8px 0}
+.card.sel{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}.card .name{padding:0}
+.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}.slots label{text-align:center;font-size:13px;color:var(--mute)}
+.slots input{width:100%;text-align:center;color:var(--fg)}
+.chip{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:1px 9px;margin:4px 4px 0 0;font-size:13px}
+#warn{display:block;width:100%;margin:6px 0;border-color:#d99a00}
 .more{padding:4px 0 6px}.item:not(.open) .more{display:none}
 @media(max-width:400px){#list{grid-template-columns:1fr}}
 </style></head><body><main>
 <h1>FF14 潛水艇材料追蹤</h1>
-<div id="status" class="mute"></div>
+<div id="status" class="mute"></div><button id="warn" hidden>⚠️ 目前隊友看不到你的進度，點這裡開啟共用</button>
 <details class="box" id="setup"><summary>分享與設定</summary>
 <div class="bar"><input id="me" placeholder="我的角色名稱"><button id="copy">複製分享連結</button></div>
 <p class="mute">多人共用：貼上 Firebase Realtime Database 網址，按「建立共用清單」，再把新網址傳給隊友。拿到連結的人都能修改。</p>
-<div class="bar"><input id="dburl" style="flex:1;min-width:220px" placeholder="https://xxxx.firebasedatabase.app"><button id="mk">建立共用清單</button></div></details>
+<div class="bar"><input id="dburl" style="flex:1;min-width:220px" placeholder="https://xxxx.firebasedatabase.app"><button id="mk">建立共用清單</button></div><p class="mute">隊友已經建好的話，直接打開他給你的完整連結就可以。</p><button id="leave" hidden>離開共用清單</button></details>
 <header><div id="sum" class="mute"></div><progress id="pg" max="1" value="0"></progress>
 <div class="bar" id="tabs"></div>
 <div class="bar" id="filter"><input id="q" style="flex:1;min-width:0" placeholder="搜尋全部素材"><label><input type="checkbox" id="hide"> 隱藏已完成</label></div></header>
@@ -43,6 +48,7 @@ const D={"parts":[{"id":21794,"en":"Shark-class Pressure Hull","name":"鯊魚級
 const $=id=>document.getElementById(id);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+if(!location.hash&&store.get('sub-room'))history.replaceState(null,'','#'+store.get('sub-room'));
 const hash=new URLSearchParams(location.hash.slice(1));
 const DBRE=/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)?\.(firebaseio\.com|firebasedatabase\.app)$/;
 const db=(hash.get('db')||'').replace(/\/+$/,''),room=hash.get('room')||'';
@@ -96,23 +102,40 @@ const all=ids.flatMap(entries);
     const have=el('input','num');have.type='number';have.min=0;have.inputMode='numeric';have.placeholder='0';have.setAttribute('aria-label',it.n+' 已蒐集');
     have.onchange=()=>write('have',key,num(have.value));
     const need=el('span','need');
-    const full=el('button',null,'✓');full.title='全部蒐集完成';full.setAttribute('aria-label',it.n+' 完成');full.onclick=()=>write('have',key,needOf(calc(),e));
+    const full=el('button',null,'✓');full.title='按一下完成，再按一下歸零';full.setAttribute('aria-label',it.n+' 完成');full.onclick=()=>{const n=needOf(calc(),e);write('have',key,num(S.have[key])>=n?0:n)};
     const who=el('input','who');who.placeholder='負責人';who.maxLength=30;who.onchange=()=>write('who',key,who.value.trim());
     const take=el('button',null,'我來');take.onclick=()=>{const m=$('me').value.trim();if(m)write('who',key,m);else{$('setup').open=true;$('me').focus()}};
     line.append(name,have,need,full);ctl.append(who,take);more.append(ctl);box.append(line,more);$('list').append(box);
-    rows[key]={box,stat,from,have,who,head:h,e,need,tag};
+    rows[key]={box,stat,from,have,who,head:h,e,need,tag,full};
   });
 });
 
-const qin={},SLOT={'Pressure Hull':'船體',Stern:'船尾',Bow:'船首',Bridge:'艦橋'};
-let last='';
-D.parts.forEach(p=>{
-  const g=p.name.replace(SLOT[p.slot],'');
-  if(g!==last){last=g;$('parts').append(el('h2',null,g),el('div','cls'))}
-  const l=el('label','box'),inp=el('input','num');inp.type='number';inp.min=0;inp.inputMode='numeric';
-  inp.onchange=()=>write('qty','p'+p.id,num(inp.value));
-  l.append(el('span',null,p.name),inp);$('parts').lastChild.append(l);qin[p.id]=inp;
+const qin={},SLOT={'Pressure Hull':'船體',Stern:'船尾',Bow:'船首',Bridge:'艦橋'},ORDER=['Bow','Bridge','Pressure Hull','Stern'];
+const cards=[];let mod=false;
+const picked=el('div','box'),seg=el('div','seg');$('parts').append(picked,seg);
+const segs=['一般','改級'].map((t,k)=>{const x=el('button',null,t);x.onclick=()=>{mod=!!k;render()};seg.append(x);return x});
+function setMany(list,f){list.forEach(p=>write('qty','p'+p.id,f(num(S.qty['p'+p.id]))))}
+[...new Set(D.parts.map(p=>p.cls+'|'+p.mod))].forEach(g=>{
+  const list=D.parts.filter(p=>p.cls+'|'+p.mod===g).sort((a,b)=>ORDER.indexOf(a.slot)-ORDER.indexOf(b.slot));
+  const card=el('div','box card'),top=el('div','line'),grid=el('div','slots');
+  const title=el('strong','name',list[0].name.replace(SLOT[list[0].slot],''));
+  const add=el('button',null,'整套 +1');add.onclick=()=>setMany(list,n=>n+1);
+  const clr=el('button',null,'清除');clr.onclick=()=>setMany(list,()=>0);
+  top.append(title,add,clr);
+  list.forEach(p=>{
+    const l=el('label'),inp=el('input');inp.type='number';inp.min=0;inp.inputMode='numeric';inp.placeholder='0';
+    inp.onchange=()=>write('qty','p'+p.id,num(inp.value));
+    l.append(el('span',null,SLOT[p.slot]),inp);grid.append(l);qin[p.id]=inp;
+  });
+  card.append(top,grid);$('parts').append(card);cards.push({card,list,mod:list[0].mod});
 });
+function renderParts(){
+  segs.forEach((x,k)=>x.classList.toggle('on',!!k===mod));
+  cards.forEach(c=>{c.card.hidden=c.mod!==mod;c.card.classList.toggle('sel',c.list.some(p=>num(S.qty['p'+p.id])))});
+  D.parts.forEach(p=>set(qin[p.id],num(S.qty['p'+p.id])||''));
+  const sel=D.parts.filter(p=>num(S.qty['p'+p.id]));
+  picked.replaceChildren(el('div','mute',sel.length?'目前要做':'還沒選部件。按「整套 +1」或直接填數量。'),...sel.map(p=>el('span','chip',p.name+' ×'+num(S.qty['p'+p.id]))));
+}
 
 const set=(e,v)=>{if(document.activeElement!==e)e.value=v};
 function render(){
@@ -122,7 +145,7 @@ function render(){
     const r=rows[key],i=r.e.id,n=needOf(c,r.e),h=num(S.have[key]),left=Math.max(0,n-h),ok=n>0&&!left;
     set(r.have,h||'');set(r.who,String(S.who[key]||''));
     r.stat.textContent=`需要 ${n}，還缺 ${left}${ok?' ✅':''}`;
-    r.need.textContent='/ '+n;r.tag.textContent=String(S.who[key]||'');
+    r.need.textContent='/ '+n;r.full.classList.toggle('on',ok);r.full.setAttribute('aria-pressed',ok);r.tag.textContent=String(S.who[key]||'');
     r.box.classList.toggle('done',ok);
     const uses=r.e.sec===0
       ?D.parts.flatMap(p=>{const q=num(S.qty['p'+p.id]),m=p.mats.find(x=>String(x[0])===i);return q&&m?[p.name+' '+m[1]*q]:[]})
@@ -138,7 +161,7 @@ function render(){
   const any=D.parts.some(p=>num(S.qty['p'+p.id]));
   $('empty').textContent=!any?'到「製作清單」填要做的部件數量。':q?'找不到符合的素材。':'這一類都完成了 ✅';
   TABS.forEach((t,k)=>tabs[k].textContent=t+(k<3&&left3[k]?` ${left3[k]}`:''));
-  D.parts.forEach(p=>set(qin[p.id],num(S.qty['p'+p.id])||''));
+  renderParts();
   $('sum').textContent=`工房繳交素材完成 ${done} / ${total}`;$('pg').value=total?done/total:0;
 }
 
@@ -168,7 +191,11 @@ function apply(path,data){
   if(!(k[0] in S))return;
   if(k.length===1)S[k[0]]=data||{};else if(data==null)delete S[k[0]][k[1]];else S[k[0]][k[1]]=data;
 }
+$('warn').hidden=shared;$('leave').hidden=!shared;
+$('warn').onclick=()=>{$('setup').open=true;$('dburl').focus()};
+$('leave').onclick=()=>{if(!confirm('離開後這台裝置會回到單機模式。要回來需要分享連結，請先複製保存。'))return;store.set('sub-room','');history.replaceState(null,'',location.pathname);location.reload()};
 if(shared){
+  store.set('sub-room',location.hash.slice(1));
   $('status').textContent='連線中…';
   const es=new EventSource(`${db}/rooms/${room}.json`);
   const on=patch=>e=>{const {path,data}=JSON.parse(e.data);
