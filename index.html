@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>潛水艇材料追蹤</title>
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--fg:#1b2430;--mute:#697586;--line:#dde3ea;--acc:#1f6fb2;--ok:#d8f3df}
+@media(prefers-color-scheme:dark){:root{--bg:#11151b;--card:#1a212a;--fg:#e6ebf1;--mute:#93a0af;--line:#2c3644;--acc:#63aee8;--ok:#1d3b29}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,"Noto Sans TC",sans-serif}
+main{max-width:860px;margin:auto;padding:16px}h1{font-size:22px;margin:4px 0}h2{font-size:15px;margin:18px 0 6px;color:var(--mute)}
+input,button,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+button{cursor:pointer}button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:6px 0}
+progress{width:100%;accent-color:var(--acc)}.mute{color:var(--mute);font-size:13px}
+.row{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center}.row.done{background:var(--ok)}
+.ctl{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.num{width:78px}.who{width:110px}
+.cls{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px}.cls label{display:flex;justify-content:space-between;align-items:center;gap:8px}
+[hidden]{display:none!important}
+@media(max-width:560px){.row{grid-template-columns:1fr}.ctl{justify-content:flex-start}}
+</style></head><body><main>
+<h1>FF14 潛水艇材料追蹤</h1>
+<div id="status" class="mute"></div>
+<details class="box" id="setup"><summary>多人共用設定</summary>
+<p class="mute">貼上你的 Firebase Realtime Database 網址，按「建立共用清單」，再把新網址傳給隊友。拿到連結的人都能修改。</p>
+<div class="bar"><input id="dburl" style="flex:1;min-width:220px" placeholder="https://xxxx.firebasedatabase.app"><button id="mk">建立共用清單</button></div></details>
+<div class="bar"><input id="me" placeholder="我的角色名稱"><button id="copy">複製分享連結</button></div>
+<div class="box"><div id="sum"></div><progress id="pg" max="1" value="0"></progress></div>
+<div class="bar"><button id="t1" class="on">素材進度</button><button id="t2">製作清單</button></div>
+<section id="mats">
+<div class="bar"><input id="q" placeholder="搜尋素材"><label><input type="checkbox" id="hide"> 隱藏已完成</label></div>
+<div id="list"></div><p id="empty" class="mute">目前沒有符合的素材。到「製作清單」填要做的部件數量。</p></section>
+<section id="parts" hidden></section>
+</main>
+<script>
+const D={"parts":[{"id":21794,"en":"Shark-class Pressure Hull","name":"鯊魚級船體","mod":false,"cls":"Shark","slot":"Pressure Hull","mats":[[5371,18],[5378,18],[7018,18],[5059,36],[5366,9],[5092,18],[5079,18],[5066,18],[5505,18],[5099,18],[5067,21],[7017,18]]},{"id":21795,"en":"Shark-class Stern","name":"鯊魚級船尾","mod":false,"cls":"Shark","slot":"Stern","mats":[[5093,24],[5059,78],[5058,54],[7023,24],[5060,9],[7022,30],[7606,9],[5099,30],[5064,30]]},{"id":21792,"en":"Shark-class Bow","name":"鯊魚級船首","mod":false,"cls":"Shark","slot":"Bow","mats":[[5058,30],[5093,60],[7023,30],[5059,18],[7022,30],[5060,12],[7606,9],[5099,30],[5064,30]]},{"id":21793,"en":"Shark-class Bridge","name":"鯊魚級艦橋","mod":false,"cls":"Shark","slot":"Bridge","mats":[[5379,12],[5061,21],[7018,21],[5092,21],[5058,21],[5093,42],[5060,24],[5094,21],[5059,18],[5066,21]]},{"id":21798,"en":"Unkiu-class Pressure Hull","name":"甲鱟級船體","mod":false,"cls":"Unkiu","slot":"Pressure Hull","mats":[[5373,24],[5378,24],[7019,24],[12913,9],[7606,24],[5092,24],[5073,24],[5066,24],[5094,24],[5059,24],[5287,24],[12231,9],[7017,18],[5506,9]]},{"id":21799,"en":"Unkiu-class Stern","name":"甲鱟級船尾","mod":false,"cls":"Unkiu","slot":"Stern","mats":[[5093,24],[5059,24],[5058,24],[12913,9],[5099,60],[12519,18],[7023,30],[5060,9],[7607,18],[5075,18],[5065,30],[5512,30]]},{"id":21796,"en":"Unkiu-class Bow","name":"甲鱟級船首","mod":false,"cls":"Unkiu","slot":"Bow","mats":[[5058,30],[5094,30],[7023,30],[12913,9],[5093,30],[12519,18],[7022,30],[5060,9],[5099,30],[5075,9],[5065,30],[5067,18],[5512,30]]},{"id":21797,"en":"Unkiu-class Bridge","name":"甲鱟級艦橋","mod":false,"cls":"Unkiu","slot":"Bridge","mats":[[5379,12],[12913,9],[7019,21],[5093,42],[5058,21],[5059,21],[5095,21],[5060,18],[5099,18],[12563,18],[12231,9]]},{"id":22528,"en":"Whale-class Pressure Hull","name":"鬚鯨級船體","mod":false,"cls":"Whale","slot":"Pressure Hull","mats":[[5371,24],[5378,24],[7018,24],[12913,9],[12580,12],[5094,54],[5074,24],[5067,24],[5506,12],[12519,18],[12912,9],[7017,30]]},{"id":22529,"en":"Whale-class Stern","name":"鬚鯨級船尾","mod":false,"cls":"Whale","slot":"Stern","mats":[[7606,12],[7019,30],[5061,30],[5099,30],[5058,30],[5093,30],[5094,30],[5060,30],[12913,9],[12519,12],[5095,12],[12912,9]]},{"id":22526,"en":"Whale-class Bow","name":"鬚鯨級船首","mod":false,"cls":"Whale","slot":"Bow","mats":[[5093,60],[5058,30],[7023,60],[12913,9],[12519,18],[5060,12],[12580,12],[5095,30],[12912,9],[5067,12]]},{"id":22527,"en":"Whale-class Bridge","name":"鬚鯨級艦橋","mod":false,"cls":"Whale","slot":"Bridge","mats":[[5093,60],[5058,30],[7023,60],[12913,9],[12519,18],[5060,30],[12580,12],[5094,18],[12912,9],[5067,12]]},{"id":23905,"en":"Coelacanth-class Pressure Hull","name":"腔棘魚級船體","mod":false,"cls":"Coelacanth","slot":"Pressure Hull","mats":[[5094,30],[5074,18],[12519,48],[12913,9],[5095,30],[12581,30],[5506,12],[12525,30],[7023,30],[12520,18],[12522,18]]},{"id":23906,"en":"Coelacanth-class Stern","name":"腔棘魚級船尾","mod":false,"cls":"Coelacanth","slot":"Stern","mats":[[5094,30],[12519,48],[7023,30],[5095,60],[12520,30],[12525,30],[12522,30],[5069,15],[12912,9]]},{"id":23903,"en":"Coelacanth-class Bow","name":"腔棘魚級船首","mod":false,"cls":"Coelacanth","slot":"Bow","mats":[[5094,30],[12519,18],[7023,60],[12525,30],[5095,60],[5060,18],[5074,30],[12232,9],[5067,18]]},{"id":23904,"en":"Coelacanth-class Bridge","name":"腔棘魚級艦橋","mod":false,"cls":"Coelacanth","slot":"Bridge","mats":[[5094,30],[12519,48],[9359,12],[7023,30],[5074,18],[5095,36],[12232,9],[12525,30],[5068,30],[12541,12],[5190,6]]},{"id":24346,"en":"Syldra-class Pressure Hull","name":"希爾德拉級船體","mod":false,"cls":"Syldra","slot":"Pressure Hull","mats":[[12530,15],[5075,9],[12520,18],[14935,6],[12519,30],[12583,21],[12581,30],[5506,12],[25009,9],[5095,15],[13758,6],[12522,18]]},{"id":24347,"en":"Syldra-class Stern","name":"希爾德拉級船尾","mod":false,"cls":"Syldra","slot":"Stern","mats":[[12525,30],[5061,30],[5094,21],[12519,30],[12583,30],[7607,9],[5095,15],[12520,18],[25009,9],[12526,15],[13758,6],[12522,15]]},{"id":24344,"en":"Syldra-class Bow","name":"希爾德拉級船首","mod":false,"cls":"Syldra","slot":"Bow","mats":[[5075,9],[5095,30],[7023,30],[12519,60],[5060,15],[12520,18],[25009,9],[12526,15],[12530,15],[12522,15]]},{"id":24345,"en":"Syldra-class Bridge","name":"希爾德拉級艦橋","mod":false,"cls":"Syldra","slot":"Bridge","mats":[[12519,30],[5094,30],[12522,60],[5069,15],[5075,9],[12525,30],[5095,15],[12583,15],[25009,9],[13758,6],[12530,15]]},{"id":24350,"en":"Modified Shark-class Pressure Hull","name":"鯊魚改級船體","mod":true,"cls":"Shark","slot":"Pressure Hull","mats":[[26510,1],[14935,9],[26530,9],[5093,24],[5079,18],[5067,24],[5506,18],[26532,9],[9360,24],[7017,30],[19967,15],[12602,18]]},{"id":24351,"en":"Modified Shark-class Stern","name":"鯊魚改級船尾","mod":true,"cls":"Shark","slot":"Stern","mats":[[26511,1],[14935,9],[26530,9],[7607,9],[7022,30],[12525,60],[26532,9],[12521,30],[19967,12],[12602,18]]},{"id":24348,"en":"Modified Shark-class Bow","name":"鯊魚改級船首","mod":true,"cls":"Shark","slot":"Bow","mats":[[26508,1],[14935,9],[26530,9],[7022,30],[7607,12],[26532,9],[12521,30],[19967,12],[12602,18]]},{"id":24349,"en":"Modified Shark-class Bridge","name":"鯊魚改級艦橋","mod":true,"cls":"Shark","slot":"Bridge","mats":[[26509,1],[14935,9],[26530,9],[5059,21],[7607,24],[5095,21],[26532,9],[5067,21],[19967,6],[12602,18]]},{"id":24354,"en":"Modified Unkiu-class Pressure Hull","name":"甲鱟改級船體","mod":true,"cls":"Unkiu","slot":"Pressure Hull","mats":[[26514,1],[14935,9],[26530,9],[5093,24],[5074,24],[5067,24],[26532,9],[5095,24],[19993,24],[12231,9],[5507,12],[19967,15],[12602,18]]},{"id":24355,"en":"Modified Unkiu-class Stern","name":"甲鱟改級船尾","mod":true,"cls":"Unkiu","slot":"Stern","mats":[[26515,1],[14935,9],[26530,9],[14146,12],[7023,30],[7607,9],[26532,9],[12523,18],[5069,30],[16908,30],[19967,12],[12602,18]]},{"id":24352,"en":"Modified Unkiu-class Bow","name":"甲鱟改級船首","mod":true,"cls":"Unkiu","slot":"Bow","mats":[[26512,1],[14935,9],[26530,9],[14146,18],[7022,30],[7607,12],[26532,9],[5069,30],[9360,18],[16908,30],[19967,12],[12602,18]]},{"id":24353,"en":"Modified Unkiu-class Bridge","name":"甲鱟改級艦橋","mod":true,"cls":"Unkiu","slot":"Bridge","mats":[[26513,1],[14935,9],[26530,9],[5099,21],[12525,21],[12528,18],[26532,9],[12565,18],[12231,9],[19967,6],[12602,18]]},{"id":24358,"en":"Modified Whale-class Pressure Hull","name":"鬚鯨改級船體","mod":true,"cls":"Whale","slot":"Pressure Hull","mats":[[26518,1],[14935,9],[26530,9],[19925,12],[5095,24],[9360,24],[5507,12],[26532,9],[14146,18],[7017,30],[19967,15],[12602,18]]},{"id":24359,"en":"Modified Whale-class Stern","name":"鬚鯨改級船尾","mod":true,"cls":"Whale","slot":"Stern","mats":[[26519,1],[14935,9],[26530,9],[5059,30],[5099,30],[7607,9],[26532,9],[12528,15],[14146,12],[19967,12],[12602,18]]},{"id":24356,"en":"Modified Whale-class Bow","name":"鬚鯨改級船首","mod":true,"cls":"Whale","slot":"Bow","mats":[[26516,1],[14935,9],[26530,9],[14146,18],[7023,30],[7607,12],[26532,9],[12528,30],[9360,18],[19967,12],[12602,18]]},{"id":24357,"en":"Modified Whale-class Bridge","name":"鬚鯨改級艦橋","mod":true,"cls":"Whale","slot":"Bridge","mats":[[26517,1],[14935,9],[26530,9],[14146,18],[7023,30],[7607,24],[26532,9],[5095,21],[9360,12],[19967,6],[12602,18]]},{"id":24362,"en":"Modified Coelacanth-class Pressure Hull","name":"腔棘魚改級船體","mod":true,"cls":"Coelacanth","slot":"Pressure Hull","mats":[[26522,1],[14935,9],[26530,9],[12528,30],[14146,18],[5507,12],[26532,9],[19938,18],[12522,18],[19967,15],[12602,18]]},{"id":24363,"en":"Modified Coelacanth-class Stern","name":"腔棘魚改級船尾","mod":true,"cls":"Coelacanth","slot":"Stern","mats":[[26523,1],[14935,9],[26530,9],[14146,12],[19938,18],[26532,9],[19947,30],[12522,30],[14149,15],[19967,12],[12602,18]]},{"id":24360,"en":"Modified Coelacanth-class Bow","name":"腔棘魚改級船首","mod":true,"cls":"Coelacanth","slot":"Bow","mats":[[26520,1],[14935,9],[26530,9],[19947,30],[12528,60],[26532,9],[7607,12],[12232,9],[19967,12],[12602,18]]},{"id":24361,"en":"Modified Coelacanth-class Bridge","name":"腔棘魚改級艦橋","mod":true,"cls":"Coelacanth","slot":"Bridge","mats":[[26521,1],[14935,9],[26530,9],[12232,9],[14146,18],[12528,36],[26532,9],[19947,30],[19962,6],[19967,6],[12602,18]]},{"id":24366,"en":"Modified Syldra-class Pressure Hull","name":"希爾德拉改級船體","mod":true,"cls":"Syldra","slot":"Pressure Hull","mats":[[26526,1],[14935,9],[26530,9],[14146,18],[12582,30],[5507,12],[26532,9],[12528,30],[13758,6],[19967,15],[12602,18]]},{"id":24367,"en":"Modified Syldra-class Stern","name":"希爾德拉改級船尾","mod":true,"cls":"Syldra","slot":"Stern","mats":[[26527,1],[14935,9],[26530,9],[12523,18],[12528,15],[19938,18],[26532,9],[12526,15],[13758,6],[19967,12],[12602,18]]},{"id":24364,"en":"Modified Syldra-class Bow","name":"希爾德拉改級船首","mod":true,"cls":"Syldra","slot":"Bow","mats":[[26524,1],[14935,9],[26530,9],[7607,12],[14146,18],[19938,18],[26532,9],[12526,15],[12530,15],[19967,12],[12602,18]]},{"id":24365,"en":"Modified Syldra-class Bridge","name":"希爾德拉改級艦橋","mod":true,"cls":"Syldra","slot":"Bridge","mats":[[26525,1],[14935,9],[26530,9],[8029,9],[19947,30],[12528,15],[26532,9],[13758,6],[12530,15],[19967,6],[12602,18]]}],"items":{"5378":{"n":"雲杉木材","y":1,"r":[[5395,3],[10,3]]},"5395":{"n":"雲杉原木"},"10":{"n":"風之水晶"},"5379":{"n":"硬化雲杉木材","y":1,"r":[[5378,2],[5532,9],[16,1]]},"5532":{"n":"樹汁塊"},"16":{"n":"風之晶簇"},"16908":{"n":"強化玻璃板","y":1,"r":[[15649,1],[5339,1],[5523,3],[5522,1],[13,7],[12,7]]},"15649":{"n":"玻璃纖維"},"5339":{"n":"碳纖維"},"5523":{"n":"矽砂"},"5522":{"n":"泡鹼","y":1,"r":[[5491,1],[5518,1],[7,2]]},"5491":{"n":"氣泡水"},"5518":{"n":"岩鹽"},"7":{"n":"水之碎晶"},"13":{"n":"水之水晶"},"12":{"n":"雷之水晶"},"12563":{"n":"飛龍革","y":1,"r":[[12569,3],[12882,1],[11,3]]},"12569":{"n":"飛龍的粗皮"},"12882":{"n":"庫爾札斯茶葉"},"11":{"n":"土之水晶"},"12565":{"n":"巨龍革","y":1,"r":[[12571,3],[12578,1],[11,5]]},"12571":{"n":"巨龍的粗皮"},"12578":{"n":"暗栗木原木"},"19993":{"n":"迦迦納怪鳥革","y":1,"r":[[19999,3],[19910,1],[11,3]]},"19999":{"n":"迦迦納怪鳥的粗皮"},"19910":{"n":"基拉巴尼亞明礬"},"12580":{"n":"聖雪松材","y":1,"r":[[5366,1],[12604,2],[10,3]]},"5366":{"n":"雪松木材","y":1,"r":[[5384,5],[10,3]]},"5384":{"n":"雪松原木"},"12604":{"n":"聖水","y":3,"r":[[12631,2],[12943,2],[13,3]]},"12631":{"n":"德拉瓦尼亞天然水"},"12943":{"n":"德拉瓦尼亞槲寄生"},"12581":{"n":"暗栗木木材","y":1,"r":[[12578,5],[10,4]]},"12582":{"n":"祝聖栗木木材","y":1,"r":[[12581,1],[12605,2],[10,5]]},"12605":{"n":"祝聖水","y":3,"r":[[12632,2],[12944,2],[13,5]]},"12632":{"n":"阿巴拉提亞天然水"},"12944":{"n":"阿巴拉提亞槲寄生"},"12583":{"n":"樺木木材","y":1,"r":[[12579,5],[10,5]]},"12579":{"n":"樺木原木"},"12602":{"n":"硬銀附魔墨水","y":1,"r":[[12532,4],[12629,2],[12631,1],[13,4]]},"12532":{"n":"硬銀沙"},"12629":{"n":"長頸駝的唾液"},"14146":{"n":"光銀錠","y":1,"r":[[14147,2],[14148,3],[12534,2],[14,3],[17,2]]},"14147":{"n":"荒神靈銀"},"14148":{"n":"光銀礦"},"12534":{"n":"靈銀礦"},"14":{"n":"火之晶簇"},"17":{"n":"土之晶簇"},"14149":{"n":"荒神鋼錠","y":1,"r":[[14150,2],[14151,3],[5111,3],[16,3],[14,2]]},"14150":{"n":"荒神合金"},"14151":{"n":"菱鋅礦"},"5111":{"n":"鐵礦"},"5190":{"n":"黃玉","y":1,"r":[[7601,1],[5149,1],[16,2],[14,1]]},"7601":{"n":"金剛砂"},"5149":{"n":"黃玉原石"},"14935":{"n":"超硬加隆德鋼","y":1,"r":[[12224,3],[13750,2],[5116,2],[5530,9],[14,2],[17,2]]},"12224":{"n":"藍鐵礦"},"13750":{"n":"閃鋅礦"},"5116":{"n":"鈷鐵礦"},"5530":{"n":"焦炭"},"8029":{"n":"鎢鋼方板","y":1,"r":[[7597,1],[7588,1],[5116,1],[15,2],[17,1]]},"7597":{"n":"白鎢礦"},"7588":{"n":"鎢鐵礦"},"15":{"n":"冰之晶簇"},"7017":{"n":"清漆","y":1,"r":[[5143,2],[5485,1],[5728,1],[7,5]]},"5143":{"n":"琥珀原石"},"5485":{"n":"亞麻油","y":1,"r":[[5346,2],[7,3]]},"5346":{"n":"亞麻"},"5728":{"n":"松節油"},"7018":{"n":"黑鐵釘","y":1,"r":[[5057,1],[2,1]]},"5057":{"n":"黑鐵錠","y":1,"r":[[5111,3],[2,1]]},"2":{"n":"火之碎晶"},"7019":{"n":"白鋼釘","y":1,"r":[[5058,1],[2,3]]},"5058":{"n":"白鋼錠","y":1,"r":[[5528,1],[5111,2],[2,2]]},"5528":{"n":"炸彈的灰"},"7022":{"n":"白鋼連接板","y":1,"r":[[5058,1],[3,3]]},"3":{"n":"冰之碎晶"},"7023":{"n":"鈷鐵連接板","y":1,"r":[[5059,1],[3,5]]},"5059":{"n":"鈷鐵錠","y":1,"r":[[5116,2],[5111,1],[2,5]]},"12912":{"n":"蒼天石","y":1,"r":[[12223,3],[5261,9],[16,1],[14,1]]},"12223":{"n":"蒼天石原石"},"5261":{"n":"沉積岩磨刀石"},"12913":{"n":"加隆德鋼","y":1,"r":[[12224,3],[5530,9],[5116,3],[14,1],[17,1]]},"5505":{"n":"鬼膠","y":1,"r":[[5436,2],[7,3]]},"5436":{"n":"山羊角"},"5506":{"n":"黑膠","y":1,"r":[[12635,3],[5558,2],[13,3]]},"12635":{"n":"明膠怪的肉"},"5558":{"n":"布丁的肉"},"5507":{"n":"翼膠","y":1,"r":[[12636,3],[5553,2],[12629,2],[13,4]]},"12636":{"n":"雙足飛龍的翼膜"},"5553":{"n":"惡精靈的翅膀"},"5512":{"n":"玻璃板","y":1,"r":[[5523,1],[5522,1],[7,3]]},"26508":{"n":"鯊魚級船首骨架"},"26509":{"n":"鯊魚級艦橋骨架"},"26510":{"n":"鯊魚級船體骨架"},"9359":{"n":"白金塊","y":1,"r":[[5120,3],[16,2],[14,1]]},"5120":{"n":"白金礦"},"9360":{"n":"白金錠","y":1,"r":[[5120,2],[9369,9],[16,2],[14,2]]},"9369":{"n":"拉吉克靈藥"},"26511":{"n":"鯊魚級船尾骨架"},"26514":{"n":"甲鱟級船體骨架"},"26515":{"n":"甲鱟級船尾骨架"},"26512":{"n":"甲鱟級船首骨架"},"26513":{"n":"甲鱟級艦橋骨架"},"26518":{"n":"鬚鯨級船體骨架"},"26519":{"n":"鬚鯨級船尾骨架"},"26516":{"n":"鬚鯨級船首骨架"},"5373":{"n":"橡木木材","y":1,"r":[[5390,3],[4,3]]},"5390":{"n":"橡木原木"},"4":{"n":"風之碎晶"},"26517":{"n":"鬚鯨級艦橋骨架"},"26522":{"n":"腔棘魚級船體骨架"},"26523":{"n":"腔棘魚級船尾骨架"},"26520":{"n":"腔棘魚級船首骨架"},"26521":{"n":"腔棘魚級艦橋骨架"},"26526":{"n":"希爾德拉級船體骨架"},"26527":{"n":"希爾德拉級船尾骨架"},"26524":{"n":"希爾德拉級船首骨架"},"26530":{"n":"柳杉木材","y":1,"r":[[26529,3],[5532,9],[10,6],[9,6]]},"26529":{"n":"柳杉原木"},"9":{"n":"冰之水晶"},"26525":{"n":"希爾德拉級艦橋骨架"},"26532":{"n":"純鈦板","y":1,"r":[[26531,3],[5530,9],[8,6],[11,6]]},"26531":{"n":"純鈦礦"},"8":{"n":"火之水晶"},"5287":{"n":"聖蜥蜴革","y":1,"r":[[5314,1],[5525,1],[11,1]]},"5314":{"n":"聖蜥蜴的粗皮"},"5525":{"n":"黑明礬"},"25009":{"n":"鐵紋鋼","y":1,"r":[[25008,3],[5530,9],[5116,3],[8,7],[11,7]]},"25008":{"n":"鐵紋礦石"},"7606":{"n":"古神木材","y":1,"r":[[7596,1],[7590,1],[16,2],[15,1]]},"7596":{"n":"矽化木"},"7590":{"n":"緋紅樹汁"},"7607":{"n":"鎢鋼錠","y":1,"r":[[7597,1],[7588,1],[5116,1],[14,2],[17,1]]},"13758":{"n":"鐵刀木角材","y":1,"r":[[12232,1],[12606,1],[12937,1],[16,2],[15,1]]},"12232":{"n":"鐵刀木木材","y":1,"r":[[12221,3],[5532,9],[16,2],[15,1]]},"12221":{"n":"鐵刀木"},"12606":{"n":"星極油","y":4,"r":[[12634,2],[5226,2],[12609,1],[19,2],[18,1]]},"12634":{"n":"星極花"},"5226":{"n":"星砂礫"},"12609":{"n":"熊脂"},"19":{"n":"水之晶簇"},"18":{"n":"雷之晶簇"},"12937":{"n":"曉光靈砂"},"5060":{"n":"玄鋼錠","y":1,"r":[[5061,2],[5530,9],[14,1]]},"5061":{"n":"玄鋼塊","y":1,"r":[[5121,3],[8,3]]},"5121":{"n":"玄鐵礦"},"12231":{"n":"致遠帆布","y":1,"r":[[12220,3],[5501,9],[18,1],[16,1]]},"12220":{"n":"紅莫柯草"},"5501":{"n":"灰汁"},"5064":{"n":"白銀錠","y":1,"r":[[5113,3],[4,2]]},"5113":{"n":"銀礦"},"5065":{"n":"秘銀錠","y":1,"r":[[5114,3],[2,4]]},"5114":{"n":"秘銀礦"},"5066":{"n":"綠金錠","y":1,"r":[[5115,4],[4,5]]},"5115":{"n":"綠金礦"},"5067":{"n":"玫瑰金錠","y":1,"r":[[5068,2],[5119,9],[16,1]]},"5068":{"n":"玫瑰金塊","y":1,"r":[[5118,3],[5106,1],[10,3]]},"5118":{"n":"金礦"},"5106":{"n":"銅礦"},"5119":{"n":"斑銅礦"},"5069":{"n":"黃金錠","y":1,"r":[[7598,1],[7589,1],[5118,1],[16,2],[14,1]]},"7598":{"n":"拉吉克靈砂"},"7589":{"n":"自然金"},"5073":{"n":"白鋼板","y":1,"r":[[5058,2],[3,3]]},"5074":{"n":"鈷鐵板","y":1,"r":[[5059,2],[3,5]]},"5075":{"n":"玄鋼板","y":1,"r":[[5061,2],[9,3]]},"19925":{"n":"山毛櫸木材","y":1,"r":[[19930,4],[10,3]]},"19930":{"n":"山毛櫸原木"},"5079":{"n":"秘銀板","y":1,"r":[[5065,2],[3,4]]},"19938":{"n":"白銅塊","y":1,"r":[[19950,4],[5106,1],[10,3]]},"19950":{"n":"魔銅沙"},"5092":{"n":"黑鐵鉚釘","y":1,"r":[[5057,1],[2,1]]},"5093":{"n":"白鋼鉚釘","y":1,"r":[[5058,1],[2,3]]},"5094":{"n":"鈷鐵鉚釘","y":1,"r":[[5059,1],[2,5]]},"12519":{"n":"靈銀錠","y":1,"r":[[12534,4],[12518,1],[8,3]]},"12518":{"n":"靈銀塊","y":1,"r":[[12531,5],[5114,1],[8,3]]},"12531":{"n":"靈銀沙"},"5095":{"n":"玄鋼鉚釘","y":1,"r":[[5061,1],[8,3]]},"12521":{"n":"硬銀錠","y":1,"r":[[12535,4],[12520,1],[10,5]]},"12535":{"n":"硬銀礦"},"12520":{"n":"硬銀塊","y":1,"r":[[12532,5],[5113,1],[10,4]]},"5099":{"n":"秘銀鉚釘","y":1,"r":[[5065,1],[2,5]]},"12522":{"n":"皇金塊","y":1,"r":[[12533,5],[5118,1],[10,5]]},"12533":{"n":"皇金沙"},"12525":{"n":"白鈦錠","y":1,"r":[[12539,4],[12524,1],[8,5]]},"12539":{"n":"白雲母"},"12524":{"n":"白鈦塊","y":1,"r":[[12537,5],[5111,1],[5526,1],[8,4]]},"12537":{"n":"白鈦礦"},"5526":{"n":"榴彈怪的灰"},"12526":{"n":"堅鋼塊","y":1,"r":[[12538,5],[5121,1],[8,5]]},"12538":{"n":"堅鋼礦"},"12523":{"n":"皇金錠","y":3,"r":[[12536,2],[12522,1],[5163,1],[12932,5],[16,2],[14,2]]},"12536":{"n":"皇金礦"},"5163":{"n":"青紫石英"},"12932":{"n":"拉吉克硬化觸媒"},"12528":{"n":"靈銀鉚釘","y":1,"r":[[12518,1],[8,3]]},"19947":{"n":"鉬鋼錠","y":1,"r":[[19957,4],[5116,1],[8,5]]},"19957":{"n":"輝鉬礦"},"12530":{"n":"堅鋼鉚釘","y":1,"r":[[12526,1],[8,5]]},"19962":{"n":"鋰輝石","y":1,"r":[[19968,3],[5232,1],[10,3]]},"19968":{"n":"鋰輝石原石"},"5232":{"n":"矽岩"},"5371":{"n":"胡桃木材","y":1,"r":[[5388,3],[4,2]]},"5388":{"n":"胡桃原木"},"12541":{"n":"水淙石","y":1,"r":[[12551,3],[5262,1],[10,4]]},"12551":{"n":"水淙石原石"},"5262":{"n":"蛋殼磨刀石","y":1,"r":[[5263,1],[4,5]]},"5263":{"n":"石蜥蜴的蛋"},"19967":{"n":"薔薇輝石","y":1,"r":[[19973,3],[5232,1],[10,6]]},"19973":{"n":"薔薇輝石原石"}}};
+const $=id=>document.getElementById(id);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const hash=new URLSearchParams(location.hash.slice(1));
+const DBRE=/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)?\.(firebaseio\.com|firebasedatabase\.app)$/;
+const db=(hash.get('db')||'').replace(/\/+$/,''),room=hash.get('room')||'';
+const shared=DBRE.test(db)&&/^[a-z0-9]{16,}$/.test(room);
+let S={qty:{},have:{},who:{}};
+if(!shared){try{Object.assign(S,JSON.parse(store.get('sub-local'))||{})}catch(e){}}
+
+const ids=Object.keys(D.items),par={};ids.forEach(i=>par[i]=[]);
+ids.forEach(i=>(D.items[i].r||[]).forEach(([g,a])=>par[g].push([i,a])));
+const direct=new Set(D.parts.flatMap(p=>p.mats.map(m=>String(m[0]))));
+const kind=i=>direct.has(i)?0:D.items[i].r?1:2;
+const KIND=['工房素材','中間素材','原料'];
+const num=v=>Math.max(0,Math.floor(Number(v))||0);
+function calc(){
+  const base={},memo={};
+  D.parts.forEach(p=>{const n=num(S.qty['p'+p.id]);if(n)p.mats.forEach(([i,a])=>base[i]=(base[i]||0)+a*n)});
+  const need=i=>{if(!(i in memo))memo[i]=(base[i]||0)+par[i].reduce((s,[p,a])=>s+Math.ceil(Math.max(0,need(p)-num(S.have['i'+p]))/(D.items[p].y||1))*a,0);return memo[i]};
+  ids.forEach(need);return memo;
+}
+
+function write(group,key,val){
+  if(val)S[group][key]=val;else delete S[group][key];
+  render();
+  if(!shared){store.set('sub-local',JSON.stringify(S));return}
+  fetch(`${db}/rooms/${room}/${group}/${key}.json`,{method:'PUT',body:JSON.stringify(val||null)})
+    .then(r=>{if(!r.ok)throw 0})
+    .catch(()=>$('status').textContent='⚠️ 儲存失敗，請檢查網路或資料庫規則，然後重新整理。');
+}
+
+const rows={};
+ids.sort((a,b)=>kind(a)-kind(b)||a-b);
+[0,1,2].forEach(k=>{
+  const h=el('h2',null,KIND[k]);$('list').append(h);
+  ids.filter(i=>kind(i)===k).forEach(i=>{
+    const it=D.items[i],box=el('div','box row'),info=el('div'),ctl=el('div','ctl');
+    const stat=el('div','mute');info.append(el('strong',null,it.n),stat);
+    if(it.r)info.append(el('div','mute','配方：'+it.r.map(([g,a])=>D.items[g].n+'×'+a).join('、')+(it.y>1?`（一次 ${it.y} 個）`:'')));
+    const have=el('input','num');have.type='number';have.min=0;have.inputMode='numeric';have.setAttribute('aria-label',it.n+' 已蒐集');
+    have.onchange=()=>write('have','i'+i,num(have.value));
+    const full=el('button',null,'完成');full.onclick=()=>write('have','i'+i,calc()[i]);
+    const who=el('input','who');who.placeholder='負責人';who.maxLength=30;who.onchange=()=>write('who','i'+i,who.value.trim());
+    const take=el('button',null,'認領');take.onclick=()=>{const m=$('me').value.trim();if(m)write('who','i'+i,m);else $('me').focus()};
+    ctl.append(el('span','mute','已蒐集'),have,full,who,take);box.append(info,ctl);$('list').append(box);
+    rows[i]={box,stat,have,who,head:h,k};
+  });
+});
+
+const qin={},SLOT={'Pressure Hull':'船體',Stern:'船尾',Bow:'船首',Bridge:'艦橋'};
+let last='';
+D.parts.forEach(p=>{
+  const g=p.name.replace(SLOT[p.slot],'');
+  if(g!==last){last=g;$('parts').append(el('h2',null,g),el('div','cls'))}
+  const l=el('label','box'),inp=el('input','num');inp.type='number';inp.min=0;inp.inputMode='numeric';
+  inp.onchange=()=>write('qty','p'+p.id,num(inp.value));
+  l.append(el('span',null,p.name),inp);$('parts').lastChild.append(l);qin[p.id]=inp;
+});
+
+const set=(e,v)=>{if(document.activeElement!==e)e.value=v};
+function render(){
+  const need=calc(),q=$('q').value.trim(),hide=$('hide').checked;
+  let total=0,done=0,shown=0;const heads=new Map();
+  for(const i in rows){
+    const r=rows[i],n=need[i],h=num(S.have['i'+i]),left=Math.max(0,n-h),ok=n>0&&!left;
+    set(r.have,h||'');set(r.who,String(S.who['i'+i]||''));
+    r.stat.textContent=`需要 ${n}，還缺 ${left}${ok?' ✅':''}`;
+    r.box.classList.toggle('done',ok);
+    const vis=n>0&&!(hide&&ok)&&D.items[i].n.includes(q);
+    r.box.hidden=!vis;heads.set(r.head,heads.get(r.head)||vis);shown+=vis;
+    if(r.k===0&&n>0){total++;done+=ok}
+  }
+  heads.forEach((v,h)=>h.hidden=!v);
+  $('empty').hidden=!!shown;
+  D.parts.forEach(p=>set(qin[p.id],num(S.qty['p'+p.id])||''));
+  $('sum').textContent=`工房素材完成 ${done} / ${total}`;$('pg').value=total?done/total:0;
+}
+
+function tab(a){$('mats').hidden=!a;$('parts').hidden=a;$('t1').classList.toggle('on',a);$('t2').classList.toggle('on',!a)}
+$('t1').onclick=()=>tab(true);$('t2').onclick=()=>tab(false);
+$('q').oninput=$('hide').onchange=render;
+$('me').value=store.get('sub-me')||'';$('me').onchange=()=>store.set('sub-me',$('me').value.trim());
+$('copy').onclick=()=>navigator.clipboard.writeText(location.href).then(()=>$('copy').textContent='已複製').catch(()=>prompt('複製這個網址',location.href));
+$('copy').hidden=!shared;
+$('mk').onclick=async()=>{
+  const u=$('dburl').value.trim().replace(/\/+$/,'');
+  if(!DBRE.test(u)){alert('網址格式不對，應該以 .firebaseio.com 或 .firebasedatabase.app 結尾');return}
+  const id=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('');
+  try{const r=await fetch(`${u}/rooms/${id}.json`,{method:'PUT',body:JSON.stringify(S)});if(!r.ok)throw 0}
+  catch(e){alert('寫入失敗，請確認網址和資料庫規則');return}
+  location.hash=new URLSearchParams({db:u,room:id});location.reload();
+};
+window.onhashchange=()=>location.reload();
+
+// Firebase 串流：put 取代該路徑，patch 合併
+function apply(path,data){
+  const k=path.split('/').filter(Boolean);
+  if(!k.length){S={qty:{},have:{},who:{},...data};return}
+  if(!(k[0] in S))return;
+  if(k.length===1)S[k[0]]=data||{};else if(data==null)delete S[k[0]][k[1]];else S[k[0]][k[1]]=data;
+}
+if(shared){
+  $('status').textContent='連線中…';
+  const es=new EventSource(`${db}/rooms/${room}.json`);
+  const on=patch=>e=>{const {path,data}=JSON.parse(e.data);
+    if(patch)for(const k in data)apply(path+'/'+k,data[k]);else apply(path,data);
+    $('status').textContent='🟢 多人同步中';render()};
+  es.addEventListener('put',on(false));es.addEventListener('patch',on(true));
+  es.onerror=()=>$('status').textContent='⚠️ 連線中斷，重試中…';
+}else{$('status').textContent='單機模式：資料只存在這台裝置。';$('setup').open=false}
+render();
+</script></body></html>
